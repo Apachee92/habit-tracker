@@ -4,38 +4,48 @@ import { todayKey, emptyRecord, calculateStreaks, motivationalMessage, HABITS } 
 import type { HabitId } from '@/lib/habits'
 
 export async function GET() {
-  const date = todayKey()
-  const [todayRecord, allDays] = await Promise.all([
-    getDay(date),
-    getAllDays(),
-  ])
+  try {
+    const date = todayKey()
+    const [todayRecord, allDays] = await Promise.all([
+      getDay(date),
+      getAllDays(),
+    ])
 
-  const today = todayRecord ?? emptyRecord(date)
-  const allWithToday = todayRecord
-    ? allDays
-    : [today, ...allDays.filter(d => d.date !== date)]
+    const today = todayRecord ?? emptyRecord(date)
+    const allWithToday = todayRecord
+      ? allDays
+      : [today, ...allDays.filter(d => d.date !== date)]
 
-  const streaks = calculateStreaks(allWithToday)
-  const message = motivationalMessage(streaks.overall)
+    const streaks = calculateStreaks(allWithToday)
+    const message = motivationalMessage(streaks.overall)
 
-  return NextResponse.json({ today, streaks, message, date })
+    return NextResponse.json({ today, streaks, message, date })
+  } catch (err) {
+    console.error('[/api/habits GET]', err)
+    return NextResponse.json({ error: String(err) }, { status: 500 })
+  }
 }
 
 export async function POST(request: Request) {
-  const { habit } = await request.json() as { habit: HabitId }
+  try {
+    const { habit } = await request.json() as { habit: HabitId }
 
-  if (!HABITS.find(h => h.id === habit)) {
-    return NextResponse.json({ error: 'Invalid habit' }, { status: 400 })
+    if (!HABITS.find(h => h.id === habit)) {
+      return NextResponse.json({ error: 'Invalid habit' }, { status: 400 })
+    }
+
+    const date = todayKey()
+    const existing = await getDay(date) ?? emptyRecord(date)
+    const updated = { ...existing, [habit]: !existing[habit] }
+    await setDay(updated)
+
+    const allDays = await getAllDays()
+    const allWithToday = [updated, ...allDays.filter(d => d.date !== date)]
+    const streaks = calculateStreaks(allWithToday)
+
+    return NextResponse.json({ today: updated, streaks })
+  } catch (err) {
+    console.error('[/api/habits POST]', err)
+    return NextResponse.json({ error: String(err) }, { status: 500 })
   }
-
-  const date = todayKey()
-  const existing = await getDay(date) ?? emptyRecord(date)
-  const updated = { ...existing, [habit]: !existing[habit] }
-  await setDay(updated)
-
-  const allDays = await getAllDays()
-  const allWithToday = [updated, ...allDays.filter(d => d.date !== date)]
-  const streaks = calculateStreaks(allWithToday)
-
-  return NextResponse.json({ today: updated, streaks })
 }
